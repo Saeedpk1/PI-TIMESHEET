@@ -14925,15 +14925,14 @@ function renderCombinedReports(){
       </div>
     </div>` : ""}
     ${state.combinedVacations.length ? `
-    <div class="card" style="margin-bottom:14px;border:2px solid var(--ksa-gold-light);background:var(--ksa-cream);">
-      <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
+    <div class="card" style="margin-bottom:14px;border:2px solid var(--ksa-gold-light);background:var(--ksa-cream);padding:10px 12px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span style="font-weight:800;font-size:12.5px;color:var(--blue);white-space:nowrap;">🏖️ On Leave (${state.combinedVacations.length}):</span>
-        <span class="meta">${state.combinedVacationInfo.length === state.combinedVacations.length ? "" : state.combinedVacations.join(", ")}</span>
+        ${state.combinedVacationInfo.length === state.combinedVacations.length ? state.combinedVacationInfo.map(v => {
+          const dayNo = Math.round((new Date(state.combinedReportsDate + "T00:00:00") - new Date(String(v.start).slice(0,10) + "T00:00:00")) / 86400000) + 1;
+          return `<span style="background:#fff;border:1.5px solid #E2C874;border-radius:9px;padding:2px 9px;text-align:center;line-height:1.2;display:inline-block;"><span style="display:block;font-weight:800;font-size:10.5px;color:#B07A00;">Day ${dayNo > 0 ? dayNo : 1}</span><span style="display:block;font-weight:800;font-size:12.5px;color:var(--navy);">${v.name}</span></span>`;
+        }).join("") : `<span class="meta">${state.combinedVacations.join(", ")}</span>`}
       </div>
-      ${state.combinedVacationInfo.length === state.combinedVacations.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">${state.combinedVacationInfo.map(v => {
-        const dayNo = Math.round((new Date(state.combinedReportsDate + "T00:00:00") - new Date(String(v.start).slice(0,10) + "T00:00:00")) / 86400000) + 1;
-        return `<div style="background:#fff;border:1.5px solid #E2C874;border-radius:10px;padding:4px 10px;text-align:center;line-height:1.25;"><div style="font-weight:800;font-size:11px;color:#B07A00;">Day ${dayNo > 0 ? dayNo : 1}</div><div style="font-weight:800;font-size:13px;color:var(--navy);">${v.name}</div></div>`;
-      }).join("")}</div>` : ""}
     </div>` : ""}
     ${renderDateJumpBar({ prevId: "prevReportsDayBtn", nextId: "nextReportsDayBtn", pickerId: "combinedReportsDateInput", todayId: "todayReportsBtn", dateISO: state.combinedReportsDate })}
     ${body}
