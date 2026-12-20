@@ -1555,6 +1555,7 @@ let state = {
   combinedReports: [],
   combinedAbsences: [],
   combinedVacations: [],
+  combinedVacationInfo: [],
   managerUnitsByProject: {},
   expandedProjectId: null,
   unitFinancials: null,
@@ -6485,6 +6486,7 @@ async function loadCombinedReports(){
   state.combinedReports = (data || []).slice();
   state.combinedAbsences = absenceRow ? (absenceRow.absent_names || []) : [];
   state.combinedVacations = (vacationRows || []).map(v=>v.employee_name);
+  state.combinedVacationInfo = (vacationRows || []).map(v=>({ name: v.employee_name, start: v.start_date }));
   // People who are always at work (the drivers) are added to every day without anybody entering them,
   // unless they are marked absent or on leave that day. Needs add_daily_drivers.sql; without it nothing is added.
   try{
@@ -9494,7 +9496,7 @@ async function buildCombinedPdf(included, titleText, filename){
 
 /* ---------------- rendering ---------------- */
 // Shown at the bottom of every page, so anyone can tell which copy of the app is loaded.
-const APP_VERSION = "20 Dec 2026 - daily drivers in the report";
+const APP_VERSION = "20 Dec 2026 - vacation day count";
 function renderVersionTag(){
   return `<div id="appVersionTag" style="text-align:center;font-size:10px;color:#9AA8B8;padding:14px 0 18px;">Version: ${APP_VERSION}</div>`;
 }
@@ -14926,8 +14928,12 @@ function renderCombinedReports(){
     <div class="card" style="margin-bottom:14px;border:2px solid var(--ksa-gold-light);background:var(--ksa-cream);">
       <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
         <span style="font-weight:800;font-size:12.5px;color:var(--blue);white-space:nowrap;">🏖️ On Leave (${state.combinedVacations.length}):</span>
-        <span class="meta">${state.combinedVacations.join(", ")}</span>
+        <span class="meta">${state.combinedVacationInfo.length === state.combinedVacations.length ? "" : state.combinedVacations.join(", ")}</span>
       </div>
+      ${state.combinedVacationInfo.length === state.combinedVacations.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">${state.combinedVacationInfo.map(v => {
+        const dayNo = Math.round((new Date(state.combinedReportsDate + "T00:00:00") - new Date(String(v.start).slice(0,10) + "T00:00:00")) / 86400000) + 1;
+        return `<div style="background:#fff;border:1.5px solid #E2C874;border-radius:10px;padding:4px 10px;text-align:center;line-height:1.25;"><div style="font-weight:800;font-size:11px;color:#B07A00;">Day ${dayNo > 0 ? dayNo : 1}</div><div style="font-weight:800;font-size:13px;color:var(--navy);">${v.name}</div></div>`;
+      }).join("")}</div>` : ""}
     </div>` : ""}
     ${renderDateJumpBar({ prevId: "prevReportsDayBtn", nextId: "nextReportsDayBtn", pickerId: "combinedReportsDateInput", todayId: "todayReportsBtn", dateISO: state.combinedReportsDate })}
     ${body}
