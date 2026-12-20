@@ -5855,11 +5855,12 @@ function playNotificationChime(){
 
 /* ---------------- HR: sound + message when a new leave application arrives ---------------- */
 let hrLeaveAlertTimer = null;
-function leaveAlertSeenKey(){ return "hrSeenLeaveIds_" + (state.user ? state.user.id : ""); }
+function leaveAlertSeenKey(){ return "hrSeenLeaveIds_" + (state.user ? state.user.id : "") + "_" + (state.user ? state.user.role : ""); }
 async function checkNewLeaveApplications(first){
-  if(!state.user || state.user.role !== "hr") return;
+  if(!state.user || !["hr","ceo"].includes(state.user.role)) return;
+  const isOwner = state.user.role === "ceo";
   try{
-    const { data, error } = await sb.from("ts_leave_requests").select("id, status, employee_id, ts_employees:employee_id(name)").in("status", ["submitted","supervisor_approved"]);
+    const { data, error } = await sb.from("ts_leave_requests").select("id, status, employee_id, ts_employees:employee_id(name)").in("status", isOwner ? ["sent_to_ceo"] : ["submitted","supervisor_approved"]);
     if(error || !data) return;
     let seen = [];
     try{ seen = JSON.parse(localStorage.getItem(leaveAlertSeenKey()) || "null"); }catch(e){}
@@ -5872,19 +5873,21 @@ async function checkNewLeaveApplications(first){
     if(fresh.length){
       playNotificationChime();
       const who = fresh.map(r => r.ts_employees && r.ts_employees.name).filter(Boolean)[0];
-      toast(fresh.length === 1 ? `New leave application${who ? " from " + who : ""}` : `${fresh.length} new leave applications`);
-      if(state.view === "hr-leave-list"){ await loadHrLeaveRequests(); render(); return; }
+      toast(fresh.length === 1 ? `New leave application${who ? " from " + who : ""}${isOwner ? " for your approval" : ""}` : `${fresh.length} new leave applications${isOwner ? " for your approval" : ""}`);
+      if(!isOwner && state.view === "hr-leave-list"){ await loadHrLeaveRequests(); render(); return; }
+      if(isOwner && (state.view === "ceo-home" || state.view === "ceo-leave-list")){ await loadCeoLeaveRequests(); return; }
     }
     if(countChanged && state.view === "hr") render();
+    if(countChanged && isOwner && state.view === "ceo-home"){ await loadCeoLeaveRequests(); }
   }catch(e){ console.error("Leave alert check failed:", e); }
 }
 function startHrLeaveAlerts(){
-  if(!state.user || state.user.role !== "hr") return;
+  if(!state.user || !["hr","ceo"].includes(state.user.role)) return;
   if(hrLeaveAlertTimer) clearInterval(hrLeaveAlertTimer);
   checkNewLeaveApplications(true);
   hrLeaveAlertTimer = setInterval(checkNewLeaveApplications, 45000);
 }
-document.addEventListener("visibilitychange", () => { if(!document.hidden && state.user && state.user.role === "hr") checkNewLeaveApplications(); });
+document.addEventListener("visibilitychange", () => { if(!document.hidden && state.user && ["hr","ceo"].includes(state.user.role)) checkNewLeaveApplications(); });
 
 async function loadLatestAnnouncementForUser(){
   const { data } = await sb.from("ts_announcements").select("*").order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -9428,7 +9431,7 @@ async function buildCombinedPdf(included, titleText, filename){
 
 /* ---------------- rendering ---------------- */
 // Shown at the bottom of every page, so anyone can tell which copy of the app is loaded.
-const APP_VERSION = "20 Dec 2026 - HR approval goes straight to the Owner";
+const APP_VERSION = "20 Dec 2026 - Owner leave alert with sound";
 function renderVersionTag(){
   return `<div id="appVersionTag" style="text-align:center;font-size:10px;color:#9AA8B8;padding:14px 0 18px;">Version: ${APP_VERSION}</div>`;
 }
