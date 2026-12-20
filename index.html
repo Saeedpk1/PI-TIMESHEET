@@ -3734,10 +3734,12 @@ async function loadHrLeaveRequests(){
 async function approveLeaveHr(reqId){
   state.loading = true; render();
   const { error } = await sb.from("ts_leave_requests").update({
-    status: "hr_approved", hr_approved_at: new Date().toISOString(), hr_approved_by: state.user.id, updated_at: new Date().toISOString()
+    // HR's approval goes straight to the Owner: no separate "send" step
+    status: "sent_to_ceo", hr_approved_at: new Date().toISOString(), hr_approved_by: state.user.id,
+    sent_to_ceo_at: new Date().toISOString(), updated_at: new Date().toISOString()
   }).eq("id", reqId);
   state.loading = false;
-  toast(error ? "Could not approve. Try again." : "Leave request fully approved.");
+  toast(error ? "Could not approve. Try again." : "Approved and sent to the Owner.");
   if(!error && state.view === "hr-leave-review") state.view = "hr-leave-list";
   await loadHrLeaveRequests();
   render();
@@ -9426,7 +9428,7 @@ async function buildCombinedPdf(included, titleText, filename){
 
 /* ---------------- rendering ---------------- */
 // Shown at the bottom of every page, so anyone can tell which copy of the app is loaded.
-const APP_VERSION = "20 Dec 2026 - leave goes straight to HR, with alert sound";
+const APP_VERSION = "20 Dec 2026 - HR approval goes straight to the Owner";
 function renderVersionTag(){
   return `<div id="appVersionTag" style="text-align:center;font-size:10px;color:#9AA8B8;padding:14px 0 18px;">Version: ${APP_VERSION}</div>`;
 }
