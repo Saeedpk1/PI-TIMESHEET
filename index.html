@@ -6482,9 +6482,33 @@ async function loadCombinedReports(){
     sb.from("ts_daily_absences").select("*").eq("absence_date", state.combinedReportsDate).maybeSingle(),
     sb.from("ts_vacations").select("*").lte("start_date", state.combinedReportsDate).gte("end_date", state.combinedReportsDate)
   ]);
-  state.combinedReports = data || [];
+  state.combinedReports = (data || []).slice();
   state.combinedAbsences = absenceRow ? (absenceRow.absent_names || []) : [];
   state.combinedVacations = (vacationRows || []).map(v=>v.employee_name);
+  // People who are always at work (the drivers) are added to every day without anybody entering them,
+  // unless they are marked absent or on leave that day. Needs add_daily_drivers.sql; without it nothing is added.
+  try{
+    const day = state.combinedReportsDate;
+    const { data: fixedEmps, error: fixedErr } = await sb.from("ts_employees")
+      .select("id, name, short_name, fixed_daily_label, fixed_attendance_project_id, joining_date, left_date")
+      .eq("active", true).not("fixed_daily_label", "is", null).not("fixed_attendance_project_id", "is", null);
+    if(!fixedErr && fixedEmps && fixedEmps.length){
+      const awayIds = new Set([...((absenceRow && absenceRow.absent_ids) || []), ...((vacationRows || []).map(v => v.employee_id))]);
+      const groups = {};
+      fixedEmps.forEach(e => {
+        if(awayIds.has(e.id)) return;
+        if(e.joining_date && e.joining_date > day) return;
+        if(e.left_date && e.left_date < day) return;
+        const key = e.fixed_attendance_project_id + "|" + e.fixed_daily_label;
+        (groups[key] = groups[key] || { projectId: e.fixed_attendance_project_id, label: e.fixed_daily_label, names: [] }).names.push(e.short_name || e.name);
+      });
+      Object.values(groups).forEach(g => {
+        const proj = state.projects.find(p => p.id === g.projectId);
+        state.combinedReports.push({ id: "fixed-" + g.projectId + "-" + g.label, ts_projects: { name: proj ? proj.name : "General" }, unit_name: g.label,
+          team_member_names: g.names.sort(), polished_notes: "Daily, no entry needed", _fixed: true });
+      });
+    }
+  }catch(e){ console.error("Fixed daily people could not be added:", e); }
   state.loading = false;
   render();
 }
@@ -9470,7 +9494,7 @@ async function buildCombinedPdf(included, titleText, filename){
 
 /* ---------------- rendering ---------------- */
 // Shown at the bottom of every page, so anyone can tell which copy of the app is loaded.
-const APP_VERSION = "20 Dec 2026 - daily report counts";
+const APP_VERSION = "20 Dec 2026 - daily drivers in the report";
 function renderVersionTag(){
   return `<div id="appVersionTag" style="text-align:center;font-size:10px;color:#9AA8B8;padding:14px 0 18px;">Version: ${APP_VERSION}</div>`;
 }
@@ -14851,7 +14875,7 @@ function renderCombinedReports(){
       <td style="vertical-align:top;background:${bg};color:var(--ink);line-height:1.4;padding:5px 4px;">${r.polished_notes || r.raw_notes || ""}</td>
       <td style="text-align:center;font-weight:800;vertical-align:top;background:${bg};color:var(--ink);padding:5px 2px;">
         ${team.length}
-        ${r.unit_name ? `<button class="link-btn" data-view-unit-financials="${r.unit_id}" style="width:15px;height:15px;padding:0;font-size:8px;background:linear-gradient(135deg,var(--ksa-gold),#B8912A);color:#fff !important;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(0,0,0,0.2);margin:3px auto 0;" title="View financial report">💰</button>` : ""}
+        ${(r.unit_name && r.unit_id) ? `<button class="link-btn" data-view-unit-financials="${r.unit_id}" style="width:15px;height:15px;padding:0;font-size:8px;background:linear-gradient(135deg,var(--ksa-gold),#B8912A);color:#fff !important;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(0,0,0,0.2);margin:3px auto 0;" title="View financial report">💰</button>` : ""}
       </td>
     </tr>`;
   }).join("");
