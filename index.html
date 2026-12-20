@@ -1556,6 +1556,7 @@ let state = {
   combinedAbsences: [],
   combinedVacations: [],
   combinedVacationInfo: [],
+  vacOpenId: null,
   managerUnitsByProject: {},
   expandedProjectId: null,
   unitFinancials: null,
@@ -6486,7 +6487,19 @@ async function loadCombinedReports(){
   state.combinedReports = (data || []).slice();
   state.combinedAbsences = absenceRow ? (absenceRow.absent_names || []) : [];
   state.combinedVacations = (vacationRows || []).map(v=>v.employee_name);
-  state.combinedVacationInfo = (vacationRows || []).map(v=>({ name: v.employee_name, start: v.start_date }));
+  state.combinedVacationInfo = (vacationRows || []).map(v=>({ id: v.employee_id, name: v.employee_name, start: v.start_date }));
+  state.vacOpenId = null;
+  // iqama expiry, Tech/Helper and (HR / Owner only) basic salary, shown when a name is tapped
+  try{
+    const ids = state.combinedVacationInfo.map(v => v.id).filter(Boolean);
+    if(ids.length){
+      const showPay = state.user && ["hr","ceo"].includes(state.user.role);
+      let { data: emps, error: empErr } = await sb.from("ts_employees").select("id, iqama_expiry_date, trade" + (showPay ? ", basic_salary" : "")).in("id", ids);
+      if(empErr){ ({ data: emps } = await sb.from("ts_employees").select("id, iqama_expiry_date").in("id", ids)); }
+      const byId = {}; (emps || []).forEach(e => byId[e.id] = e);
+      state.combinedVacationInfo.forEach(v => { const e = byId[v.id]; if(e){ v.iqama = e.iqama_expiry_date; v.trade = e.trade; v.salary = e.basic_salary; } });
+    }
+  }catch(e){ console.error("Vacation details not loaded:", e); }
   // People who are always at work (the drivers) are added to every day without anybody entering them,
   // unless they are marked absent or on leave that day. Needs add_daily_drivers.sql; without it nothing is added.
   try{
@@ -9496,7 +9509,7 @@ async function buildCombinedPdf(included, titleText, filename){
 
 /* ---------------- rendering ---------------- */
 // Shown at the bottom of every page, so anyone can tell which copy of the app is loaded.
-const APP_VERSION = "20 Dec 2026 - vacation day count";
+const APP_VERSION = "20 Dec 2026 - vacation details on tap";
 function renderVersionTag(){
   return `<div id="appVersionTag" style="text-align:center;font-size:10px;color:#9AA8B8;padding:14px 0 18px;">Version: ${APP_VERSION}</div>`;
 }
@@ -14930,9 +14943,18 @@ function renderCombinedReports(){
         <span style="font-weight:800;font-size:12.5px;color:var(--blue);white-space:nowrap;">🏖️ On Leave (${state.combinedVacations.length}):</span>
         ${state.combinedVacationInfo.length === state.combinedVacations.length ? state.combinedVacationInfo.map(v => {
           const dayNo = Math.round((new Date(state.combinedReportsDate + "T00:00:00") - new Date(String(v.start).slice(0,10) + "T00:00:00")) / 86400000) + 1;
-          return `<span style="background:#fff;border:1.5px solid #E2C874;border-radius:9px;padding:2px 9px;text-align:center;line-height:1.2;display:inline-block;"><span style="display:block;font-weight:800;font-size:10.5px;color:#B07A00;">Day ${dayNo > 0 ? dayNo : 1}</span><span style="display:block;font-weight:800;font-size:12.5px;color:var(--navy);">${v.name}</span></span>`;
+          return `<span style="background:#fff;border:1.5px solid #E2C874;border-radius:9px;padding:2px 9px;text-align:center;line-height:1.2;display:inline-block;"><span style="display:block;font-weight:800;font-size:10.5px;color:#B07A00;">Day ${dayNo > 0 ? dayNo : 1}</span><span style="display:block;font-weight:400;font-size:12.5px;color:var(--navy);">${v.name}</span></span>`.replace("<span style=\"background", `<span data-vac-emp="${v.id || ""}" style="cursor:pointer;${state.vacOpenId && state.vacOpenId === v.id ? "box-shadow:0 0 0 2px #14A38B;" : ""}background`);
         }).join("") : `<span class="meta">${state.combinedVacations.join(", ")}</span>`}
       </div>
+      ${(() => {
+        const v = state.combinedVacationInfo.find(x => x.id && x.id === state.vacOpenId);
+        if(!v) return "";
+        const d = daysUntil(v.iqama ? String(v.iqama).slice(0,10) : null);
+        const iq = d === null ? "not on file" : (d < 0 ? `expired ${-d} days ago` : `${d} days left`);
+        const tr = v.trade === "tech" ? "Tech" : (v.trade === "helper" ? "Helper" : "not set");
+        const sal = (v.salary !== undefined && v.salary !== null) ? ` &nbsp;|&nbsp; Basic salary: ${Number(v.salary).toLocaleString()}` : "";
+        return `<div style="margin-top:8px;padding:7px 10px;background:#fff;border:1.5px solid #14A38B;border-radius:9px;font-size:12.5px;color:var(--navy);"><b>${v.name}</b> &nbsp;|&nbsp; Iqama: <b style="color:${d !== null && d < 30 ? "#B3261E" : "#0b7a68"};">${iq}</b> &nbsp;|&nbsp; ${tr}${sal}</div>`;
+      })()}
     </div>` : ""}
     ${renderDateJumpBar({ prevId: "prevReportsDayBtn", nextId: "nextReportsDayBtn", pickerId: "combinedReportsDateInput", todayId: "todayReportsBtn", dateISO: state.combinedReportsDate })}
     ${body}
@@ -16170,6 +16192,8 @@ function handleDelegatedClick(e){
     loadCombinedReports();
     return;
   }
+  const vacEl = e.target.closest("[data-vac-emp]");
+  if(vacEl){ const id = vacEl.getAttribute("data-vac-emp"); state.vacOpenId = (state.vacOpenId === id) ? null : id; render(); return; }
   if(el("exportAttendanceByProjectBtn")){ exportAttendanceByProjectExcel(); return; }
   if(el("prevReportsDayBtn")){ shiftCombinedReportsDate(-1); return; }
   if(el("nextReportsDayBtn")){ shiftCombinedReportsDate(1); return; }
