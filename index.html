@@ -878,6 +878,36 @@ body.cr-daily table.report-table thead th:last-child{border-top-right-radius:14p
 body.cr-daily table.report-table tbody tr:last-child td:first-child{border-bottom-left-radius:14px !important}
 body.cr-daily table.report-table tbody tr:last-child td:last-child{border-bottom-right-radius:14px !important}
 
+/* ===== Daily reports page, colour set 1: navy and teal, flat cards, clear dark table lines ===== */
+body.cr-daily.cr-active{background:#EEF3FA !important}
+body.cr-daily header.top{background:#0F2A4A !important;border-bottom:3px solid #14A38B !important;box-shadow:none !important}
+body.cr-daily .back-link-glow{background:#14A38B !important;border:none !important;box-shadow:none !important;text-shadow:none !important;padding:8px 18px}
+body.cr-daily .back-link-glow::before{display:none !important}
+body.cr-daily .card.cr-hero::before,body.cr-daily .card.cr-hero::after{display:none !important}
+body.cr-daily .card[style*="ksa-cream"]:has(span[style*="#EAF1FC"]){background:#fff !important;border:1px solid #B9C7DC !important}
+body.cr-daily .card.cr-hero{background:linear-gradient(120deg,#0F2A4A,#1B5A96) !important;border:none !important;box-shadow:none !important;border-radius:12px !important}
+.cr-hero-daily div{text-shadow:none !important}.cr-hero-daily .meta{color:#BFE9E0 !important}
+body.cr-daily .card:not(.cr-hero){background:#fff !important;border:1px solid #B9C7DC !important;border-radius:12px !important;box-shadow:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+body.cr-daily .card[style*="#FDF3F1"]{background:#FDECEE !important;border:1px solid #EFB3BC !important}
+body.cr-daily .card[style*="ksa-cream"]{background:#FFF4DC !important;border:1px solid #EBCB84 !important}
+body.cr-daily span[style*="border-radius:999px"]{border:none !important;box-shadow:none !important;padding:3px 10px !important}
+body.cr-daily span[style*="#EAF1FC"]{background:#DCE9FB !important;color:#1B5A96 !important}
+body.cr-daily span[style*="#FDECEA"]{background:#FDE0E4 !important;color:#B5283C !important}
+body.cr-daily span[style*="#EAF6ED"]{background:#D9F3E8 !important;color:#0E8F68 !important}
+body.cr-daily .cr-jumpbar{background:#fff !important;border:1px solid #B9C7DC !important;border-radius:12px !important;box-shadow:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;padding:6px 8px !important}
+body.cr-daily .cr-jumpbar .ceo-gold-btn{background:#0F2A4A !important;border:none !important;border-radius:8px !important;box-shadow:none !important;width:34px;height:34px}
+body.cr-daily .cr-jumpbar .ceo-gold-btn::before{display:none !important}
+body.cr-daily .cr-jumpbar .ceo-gold-btn:disabled{background:#C5CFDF !important}
+body.cr-daily .cr-jumpbar [data-open-date-picker]{background:#fff !important;border:1px solid #B9C7DC !important;box-shadow:none !important}
+body.cr-daily .cr-jumpbar #todayReportsBtn{background:#14A38B !important;color:#fff !important;box-shadow:none !important;border-radius:999px !important;width:auto;height:auto}
+body.cr-daily .card:has(> table.report-table){border:2px solid #0F2A4A !important;padding:0 !important;overflow:hidden}
+body.cr-daily table.report-table{border-collapse:collapse !important;overflow:visible}
+body.cr-daily table.report-table td,body.cr-daily table.report-table th{border:1px solid #8FA3C2 !important}
+body.cr-daily table.report-table th{background:#0F2A4A !important;color:#fff !important;text-shadow:none !important;box-shadow:none !important;border-color:#3d5a80 !important;padding:8px 5px !important}
+body.cr-daily table.report-table td[style*="ksa-gold-light"],body.cr-daily table.report-table tbody tr:last-child td[style*="ksa-gold-light"]{background:#14A38B !important;color:#fff !important;border-color:#0E8A75 !important;font-size:13px}
+body.cr-daily table.report-table thead th:first-child,body.cr-daily table.report-table thead th:last-child,body.cr-daily table.report-table tbody tr:last-child td:first-child,body.cr-daily table.report-table tbody tr:last-child td:last-child{border-radius:0 !important}
+body.cr-daily .empty-state{background:#fff;border:1px solid #B9C7DC;border-radius:12px;box-shadow:none}
+
 /* ================= HR page: one compact grid ================= */
 .hr-hero-compact{padding:11px 16px !important;border-radius:20px !important;margin-bottom:10px !important}
 .hr-hero-month{position:relative;z-index:1;color:#fff;font-weight:800;font-size:13px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.55);border-radius:999px;padding:6px 13px;text-shadow:0 1px 2px rgba(0,0,0,.25);white-space:nowrap}
@@ -9431,7 +9461,7 @@ async function buildCombinedPdf(included, titleText, filename){
 
 /* ---------------- rendering ---------------- */
 // Shown at the bottom of every page, so anyone can tell which copy of the app is loaded.
-const APP_VERSION = "20 Dec 2026 - Owner leave alert with sound";
+const APP_VERSION = "20 Dec 2026 - daily reports navy and teal";
 function renderVersionTag(){
   return `<div id="appVersionTag" style="text-align:center;font-size:10px;color:#9AA8B8;padding:14px 0 18px;">Version: ${APP_VERSION}</div>`;
 }
