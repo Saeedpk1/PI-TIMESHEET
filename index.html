@@ -2996,6 +2996,7 @@ async function loadLandingData(user, opts){
     await optional("letters", loadMyLetters);
     if(user.role === "ceo") await optional("to-do list", loadLatestHrTodoForOwner);
     state.view = landingViewFor(user.role);
+    startHrLeaveAlerts();
     if(state.view === "employee") await loadEmployeeMonth();
     else if(state.view === "supervisor") await loadSupervisorList();
     else if(state.view === "hr"){
@@ -3201,6 +3202,7 @@ async function removeAccountPassword(){
 }
 
 function logout(){
+  if(typeof hrLeaveAlertTimer !== "undefined" && hrLeaveAlertTimer){ clearInterval(hrLeaveAlertTimer); hrLeaveAlertTimer = null; }
   clearSavedLogin();
   state = { ...state, user:null, view:"login", entries:{}, submission:null, error:"", pendingPasswordUser:null, loginPasswordInput:"", pendingSetupPasswordUser:null };
   render();
@@ -3592,7 +3594,7 @@ async function submitLeaveRequest(){
     employee_signature: signatureData,
     employee_photo: f.photoDataUrl || null,
     employee_photo_circle: f.photoCircleDataUrl || null,
-    status: "submitted",
+    status: "supervisor_approved",   // no supervisor step any more: it goes straight to HR
     updated_at: new Date().toISOString()
   };
 
@@ -3609,14 +3611,13 @@ async function submitLeaveRequest(){
     ({ error } = await sb.from("ts_leave_requests").update(payload).eq("id", state.editingLeaveRequestId));
   }else{
     payload.employee_id = state.user.id;
-    const { data: rajeshId } = await sb.rpc("get_rajesh_id");
-    payload.supervisor_id = rajeshId || state.user.leave_supervisor_id || state.user.supervisor_id || null;
+    payload.supervisor_id = null;
     ({ error } = await sb.from("ts_leave_requests").insert(payload));
   }
 
   state.loading = false;
   if(error) console.error("Leave submit failed:", error);
-  toast(error ? describeSubmitError(error) : (isEditing ? "Leave application updated and resubmitted." : "Leave application submitted to your supervisor."));
+  toast(error ? describeSubmitError(error) : (isEditing ? "Leave application updated and sent to HR." : "Leave application sent to HR."));
   if(!error){
     state.leaveFormDraft = { lastVacationDate: "", mobileNumber: "", homeMobileNumber: "", firstDay: "", lastDay: "", hasToolBox: "", toolBoxHandoverTo: "", replacementRequired: "", replacementName: "", currentProjectSite: "", hasSiteId: false, photoDataUrl: "", photoCircleDataUrl: "", existingSignature: "" };
     leaveSigHasStroke = false;
@@ -3725,8 +3726,9 @@ async function rejectLeaveSupervisor(reqId){
 async function loadHrLeaveRequests(){
   const { data } = await sb.from("ts_leave_requests")
     .select("*, ts_employees:employee_id(name, employee_no, project_site, iqama_number)")
-    .in("status", ["supervisor_approved","hr_approved","sent_to_ceo","ceo_approved","rejected"]).order("created_at", { ascending: false });
-  state.hrLeaveRequests = data || [];
+    .in("status", ["submitted","supervisor_approved","hr_approved","sent_to_ceo","ceo_approved","rejected"]).order("created_at", { ascending: false });
+  // an older application still waiting for a supervisor who is gone is treated as waiting for HR
+  state.hrLeaveRequests = (data || []).map(r => r.status === "submitted" ? { ...r, status: "supervisor_approved" } : r);
 }
 
 async function approveLeaveHr(reqId){
@@ -5807,9 +5809,23 @@ async function sendAnnouncement(){
   render();
 }
 
+let sharedAudioCtx = null;
+function getAudioCtx(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return null;
+  if(!sharedAudioCtx) sharedAudioCtx = new AC();
+  if(sharedAudioCtx.state === "suspended") sharedAudioCtx.resume().catch(() => {});
+  return sharedAudioCtx;
+}
+// phones only allow sound after the first touch: unlock it once
+function unlockAudioOnFirstTouch(){
+  const unlock = () => { try{ getAudioCtx(); }catch(e){} document.removeEventListener("pointerdown", unlock, true); document.removeEventListener("keydown", unlock, true); };
+  document.addEventListener("pointerdown", unlock, true);
+  document.addEventListener("keydown", unlock, true);
+}
 function playNotificationChime(){
   try{
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = getAudioCtx() || new (window.AudioContext || window.webkitAudioContext)();
     const now = ctx.currentTime;
     // A brighter, louder "ding-ding" pattern closer to a real chat
     // notification: two quick ascending notes, each layered with an
@@ -5834,6 +5850,39 @@ function playNotificationChime(){
     playNote(1760, now + 0.70, 0.55);
   }catch(e){ console.error("Chime error:", e); }
 }
+
+/* ---------------- HR: sound + message when a new leave application arrives ---------------- */
+let hrLeaveAlertTimer = null;
+function leaveAlertSeenKey(){ return "hrSeenLeaveIds_" + (state.user ? state.user.id : ""); }
+async function checkNewLeaveApplications(first){
+  if(!state.user || state.user.role !== "hr") return;
+  try{
+    const { data, error } = await sb.from("ts_leave_requests").select("id, status, employee_id, ts_employees:employee_id(name)").in("status", ["submitted","supervisor_approved"]);
+    if(error || !data) return;
+    let seen = [];
+    try{ seen = JSON.parse(localStorage.getItem(leaveAlertSeenKey()) || "null"); }catch(e){}
+    const haveSeen = Array.isArray(seen);
+    const ids = data.map(r => r.id);
+    const fresh = haveSeen ? data.filter(r => !seen.includes(r.id)) : data;   // a device that never checked before is told about everything waiting
+    try{ localStorage.setItem(leaveAlertSeenKey(), JSON.stringify(ids)); }catch(e){}
+    const countChanged = state.hrPendingLeaveCount !== data.length;
+    state.hrPendingLeaveCount = data.length;
+    if(fresh.length){
+      playNotificationChime();
+      const who = fresh.map(r => r.ts_employees && r.ts_employees.name).filter(Boolean)[0];
+      toast(fresh.length === 1 ? `New leave application${who ? " from " + who : ""}` : `${fresh.length} new leave applications`);
+      if(state.view === "hr-leave-list"){ await loadHrLeaveRequests(); render(); return; }
+    }
+    if(countChanged && state.view === "hr") render();
+  }catch(e){ console.error("Leave alert check failed:", e); }
+}
+function startHrLeaveAlerts(){
+  if(!state.user || state.user.role !== "hr") return;
+  if(hrLeaveAlertTimer) clearInterval(hrLeaveAlertTimer);
+  checkNewLeaveApplications(true);
+  hrLeaveAlertTimer = setInterval(checkNewLeaveApplications, 45000);
+}
+document.addEventListener("visibilitychange", () => { if(!document.hidden && state.user && state.user.role === "hr") checkNewLeaveApplications(); });
 
 async function loadLatestAnnouncementForUser(){
   const { data } = await sb.from("ts_announcements").select("*").order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -9377,7 +9426,7 @@ async function buildCombinedPdf(included, titleText, filename){
 
 /* ---------------- rendering ---------------- */
 // Shown at the bottom of every page, so anyone can tell which copy of the app is loaded.
-const APP_VERSION = "18 Nov 2026 - one-row stat boxes";
+const APP_VERSION = "20 Dec 2026 - leave goes straight to HR, with alert sound";
 function renderVersionTag(){
   return `<div id="appVersionTag" style="text-align:center;font-size:10px;color:#9AA8B8;padding:14px 0 18px;">Version: ${APP_VERSION}</div>`;
 }
@@ -13947,7 +13996,7 @@ function renderHrView(){
       ${hrTileLight("🏦", "WPS<br>PI + Saudi", "wpsPiSaudiBtn", "#3D2A66", "#FFFFFF")}
       ${hrTileLight("🏦", "WPS<br>Al Falak", "wpsAlFalakBtn", "#3D2A66", "#FFFFFF")}
       ${hrTileLight("📄", "Certificates", "openCertificatesBtn", "#5B1F55", "#FFFFFF")}
-      ${hrTileLight("🌴", "Leave", "openHrLeaveListBtn", "#7A2E10", "#FFFFFF")}
+      ${hrTileLight("🌴", "Leave", "openHrLeaveListBtn", "#7A2E10", "#FFFFFF", state.hrPendingLeaveCount ? { badge: state.hrPendingLeaveCount } : undefined)}
       ${hrTileLight("🧾", "Expenses", "openHrPurchasesBtn", "#7A2E10", "#FFFFFF")}
       ${hrTileLight("🧾", "My<br>Purchase", "openPurchaseFormBtn", "#7A2E10", "#FFFFFF")}
       ${hrTileLight("🔔", "Renewals", "openRenewalsBtn", "#7A1F1F", "#FFFFFF")}
@@ -16386,6 +16435,7 @@ async function init(){
   setupSupabaseClient();
   if(!checkConfig()) return;
   document.addEventListener("click", handleDelegatedClick);
+  unlockAudioOnFirstTouch();
   document.addEventListener("change", handleDelegatedChange);
   document.addEventListener("input", handleDelegatedInput);
   if(state.user){
