@@ -878,6 +878,15 @@ body.cr-daily table.report-table thead th:last-child{border-top-right-radius:14p
 body.cr-daily table.report-table tbody tr:last-child td:first-child{border-bottom-left-radius:14px !important}
 body.cr-daily table.report-table tbody tr:last-child td:last-child{border-bottom-right-radius:14px !important}
 
+/* Daily reports: Present / Absent / On Leave / Total boxes */
+.dr-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:12px}
+.dr-tiles div{border-radius:10px;padding:8px 2px;text-align:center;border:1.5px solid}
+.dr-tiles b{display:block;font-size:22px;line-height:1.1;font-weight:800}
+.dr-tiles span{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.3px}
+.dr-tiles .dr-p{background:#E6F6F1;border-color:#2DC08E;color:#0E8F68}
+.dr-tiles .dr-a{background:#FDECEE;border-color:#E2707F;color:#B5283C}
+.dr-tiles .dr-l{background:#FFF4DC;border-color:#E0A93A;color:#8A5A00}
+.dr-tiles .dr-t{background:#E7EEFB;border-color:#1B5A96;color:#0F2A4A}
 /* ===== Daily reports page, colour set 1: navy and teal, flat cards, clear dark table lines ===== */
 body.cr-daily.cr-active{background:#EEF3FA !important}
 body.cr-daily header.top{background:#0F2A4A !important;border-bottom:3px solid #14A38B !important;box-shadow:none !important}
@@ -9461,7 +9470,7 @@ async function buildCombinedPdf(included, titleText, filename){
 
 /* ---------------- rendering ---------------- */
 // Shown at the bottom of every page, so anyone can tell which copy of the app is loaded.
-const APP_VERSION = "20 Dec 2026 - daily reports navy and teal";
+const APP_VERSION = "20 Dec 2026 - daily report counts";
 function renderVersionTag(){
   return `<div id="appVersionTag" style="text-align:center;font-size:10px;color:#9AA8B8;padding:14px 0 18px;">Version: ${APP_VERSION}</div>`;
 }
@@ -14876,13 +14885,11 @@ function renderCombinedReports(){
       <div style="font-weight:800;font-size:14.5px;color:var(--navy);">📋 Daily Progress Reports</div>
       <div class="meta" style="color:var(--blue);">Collected from every supervisor</div>
     </div>
-    <div class="card" style="margin-bottom:14px;border:2px solid var(--ksa-gold-light);background:var(--ksa-cream);">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span style="background:#EAF1FC;color:var(--blue);font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;">🏖️ ${state.combinedVacations.length}</span>
-        <span style="background:#FDECEA;color:var(--absent);font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;">🔴 ${state.combinedAbsences.length}</span>
-        <span style="background:#EAF6ED;color:var(--present);font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;">✅ ${totalEmp}</span>
-        <span style="font-size:12px;font-weight:800;color:var(--blue);margin-left:2px;">= ${state.combinedVacations.length + state.combinedAbsences.length + totalEmp} total</span>
-      </div>
+    <div class="dr-tiles">
+      <div class="dr-p"><b>${totalEmp}</b><span>Present</span></div>
+      <div class="dr-a"><b>${state.combinedAbsences.length}</b><span>Absent</span></div>
+      <div class="dr-l"><b>${state.combinedVacations.length}</b><span>On Leave</span></div>
+      <div class="dr-t"><b>${state.combinedVacations.length + state.combinedAbsences.length + totalEmp}</b><span>Total</span></div>
     </div>
     ${state.combinedAbsences.length ? `
     <div class="card" style="margin-bottom:14px;border:2px solid #F3C9C0;background:#FDF3F1;">
@@ -14894,7 +14901,7 @@ function renderCombinedReports(){
     ${state.combinedVacations.length ? `
     <div class="card" style="margin-bottom:14px;border:2px solid var(--ksa-gold-light);background:var(--ksa-cream);">
       <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;">
-        <span style="font-weight:800;font-size:12.5px;color:var(--blue);white-space:nowrap;">🏖️ Vacation (${state.combinedVacations.length}):</span>
+        <span style="font-weight:800;font-size:12.5px;color:var(--blue);white-space:nowrap;">🏖️ On Leave (${state.combinedVacations.length}):</span>
         <span class="meta">${state.combinedVacations.join(", ")}</span>
       </div>
     </div>` : ""}
